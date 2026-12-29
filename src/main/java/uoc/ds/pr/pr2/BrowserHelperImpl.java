@@ -67,10 +67,11 @@ public class BrowserHelperImpl implements BrowserHelper {
         return extension;
     }
 
+    //Nombre de valoracions de l'extensió
     @Override
-    public int numCommentsByExtension(String extensionId) {
+    public int numRatingsByExtension(String extensionId) {
         Extension extension = browser.extensionRepository.getExtension(extensionId);
-        return (extension!=null?extension.numComments():0);
+        return (extension!=null?extension.numRatings():0);
     }
 
     @Override
@@ -89,10 +90,32 @@ public class BrowserHelperImpl implements BrowserHelper {
         return (webPage!=null?webPage.getUrl():null);
     }
 
+    //Retorna la pàgina actual d'una pestanya d'un usuari concret
     @Override
-    public WebPage getCurrentWeb(String userId) {
+    public WebPage getCurrentWebPage(String userId, String tabId) {
         UserProfile userAccount = browser.userAccountRepository.getUserAccount(userId);
-        return (userAccount!=null?userAccount.getCurrentPage():null);
+
+        if(userAccount == null){
+            return null;
+        }
+
+        //Pestanya de l'usuari
+        Tab tab = userAccount.getTab(tabId);
+
+        //Retorna la pestanya o null si no existeix
+        return (tab != null ? tab.getCurrentPage() : null);
+    }
+
+    //Retorna una pàgina web del repositori
+    @Override
+    public WebPage getWebPage(String url){
+        return browser.webPageRepository.getWebPage(url);
+    }
+
+    //Retorna el nombre de pàgines del repositori
+    @Override
+    public int numWebPages() {
+        return browser.webPageRepository.numWebPages();
     }
 
 

@@ -27,4 +27,9 @@ public class WebPageRepository {
     public void add(WebPage webPage) {
         this.webPageSet.add(webPage);
     }
+
+    //Retorna el nombre de pàgines del repositori
+    public int numWebPages(){
+        return webPageSet.size();
+    }
 }

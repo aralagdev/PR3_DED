@@ -1,7 +1,9 @@
 package uoc.ds.pr.model;
 
+import edu.uoc.ds.adt.helpers.Position;
 import edu.uoc.ds.adt.sequential.*;
 import edu.uoc.ds.traversal.Iterator;
+import edu.uoc.ds.traversal.Traversal;
 import uoc.ds.pr.pr2.NavigationHistory;
 import uoc.ds.pr.util.OrderedLinkedList;
 
@@ -19,6 +21,8 @@ public class UserProfile {
     private Set<WebPage> webPages;
     private List<Bookmark> bookmarks;
     private List<Extension> extensions;
+    //Llista encadenada de pestanyes
+    private List<Tab> tabs;
 
     private ConfigurationOption[] configurations;
     private int numConfigurations;
@@ -41,6 +45,7 @@ public class UserProfile {
         this.configurations = new ConfigurationOption[MAX_CONFIGURATIONS];
         this.numConfigurations = 0;
         this.navigationHistory = new NavigationHistory();
+        this.tabs = new LinkedList<>();
     }
 
     public void update(String name, String user, String pass) {
@@ -230,5 +235,43 @@ public class UserProfile {
 
     public NavigationHistory getNavigationHistory() {
         return navigationHistory;
+    }
+
+    //Afegir pestanyes
+    public void addTab(String tabId) {
+        this.tabs.insertEnd(new Tab(tabId));
+    }
+
+    //Buscar una pestanya
+    public Tab getTab(String tabId){
+        Iterator<Tab> iterator = this.tabs.values();
+
+        while(iterator.hasNext()){
+            Tab tab = iterator.next();
+
+            if(tab.getId().equals(tabId)){
+                return tab;
+            }
+        }
+
+        return null;
+    }
+
+    //Eliminar una pestanya
+    public void removeTab(String tabId){
+        Traversal<Tab> iterator = this.tabs.positions();
+
+        while(iterator.hasNext()){
+            Position<Tab> position = iterator.next();
+            if(position.getElem().getId().equals(tabId)){
+                this.tabs.delete(position);
+                return;
+            }
+        }
+    }
+
+    //Consultar el número de pestanyes
+    public int numTabs(){
+        return this.tabs.size();
     }
 }

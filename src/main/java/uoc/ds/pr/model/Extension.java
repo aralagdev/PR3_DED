@@ -3,20 +3,24 @@ package uoc.ds.pr.model;
 import edu.uoc.ds.adt.sequential.LinkedList;
 import edu.uoc.ds.adt.sequential.List;
 import edu.uoc.ds.traversal.Iterator;
+import uoc.ds.pr.exceptions.DuplicateRatingException;
+import uoc.ds.pr.pr2.Browser;
+
+import java.time.LocalDateTime;
 
 public class Extension {
     private String extensionId;
     private String name;
     private String packagePath;
     private String version;
-    private List<Comment> comments;
+    private List<Rating> ratings;
 
     public Extension(String extensionId, String name, String packagePath, String version) {
         this.extensionId = extensionId;
         this.name = name;
         this.packagePath = packagePath;
         this.version = version;
-        this.comments = new LinkedList<>();
+        this.ratings = new LinkedList<>();
     }
 
 
@@ -26,12 +30,28 @@ public class Extension {
         this.version = version;
     }
 
-    public void addComment(String comment, UserProfile userProfile) {
-        this.comments.insertEnd(new Comment(comment, userProfile));
+    //Afegeix una valoració
+    public void addRating(Browser.Score score, String comment, LocalDateTime date, UserProfile userProfile) throws DuplicateRatingException {
+        Iterator<Rating> iterator = ratings.values();
+
+        while (iterator.hasNext()) {
+            Rating rating = iterator.next();
+
+            if (rating.getUserProfile().getUserId()
+                    .equals(userProfile.getUserId())) {
+                throw new DuplicateRatingException();
+            }
+        }
+
+        ratings.insertEnd(new Rating(score, comment, date, userProfile));
     }
 
-    public Iterator<Comment> getCommentsIterator() {
-        return this.comments.values();
+    public Iterator<Rating> getRatingsIterator() {
+        return this.ratings.values();
+    }
+
+    public int numRatings(){
+        return ratings.size();
     }
 
     public String getExtensionId() {
@@ -64,9 +84,5 @@ public class Extension {
 
     public void setVersion(String version) {
         this.version = version;
-    }
-
-    public int numComments() {
-        return this.comments.size();
     }
 }

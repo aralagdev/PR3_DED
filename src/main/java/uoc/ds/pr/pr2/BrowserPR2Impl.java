@@ -4,6 +4,7 @@ import uoc.ds.pr.exceptions.*;
 import uoc.ds.pr.model.*;
 import uoc.ds.pr.repository.linear.*;
 import uoc.ds.pr.util.DNSResolver;
+import uoc.ds.pr.util.OrderedVector;
 
 import java.time.LocalDateTime;
 
@@ -12,13 +13,35 @@ public class BrowserPR2Impl implements Browser {
     protected UserProfileRepository userAccountRepository;
     protected ExtensionRepository extensionRepository;
     protected WebPageRepository webPageRepository;
-    protected WebPage mostVisitedWeb;
+
+    //10 Pàgines més visitades
+    protected static final int MAX_TOP_10_VISITED_WEBS = 10;
+    protected OrderedVector<WebPage> top10MostVisitedWebs;
+    protected int numTopVisitedWebs;
+
     protected DNSResolver dnsResolver;
 
     public BrowserPR2Impl() {
         this.userAccountRepository = new UserProfileRepository();
         this.extensionRepository = new ExtensionRepository();
-        this.mostVisitedWeb = null;
+
+        this.top10MostVisitedWebs = new OrderedVector<>(
+                MAX_TOP_10_VISITED_WEBS,
+                (webPage1, webPage2) -> {
+                    //Comparem per nombre de visites
+                    int result = Integer.compare(
+                            webPage2.getVisits(),
+                            webPage1.getVisits()
+                    );
+                    //Si són iguals, comparem per url
+                    if (result == 0) {
+                        result = webPage1.getUrl().compareTo(webPage2.getUrl());
+                    }
+
+                    return result;
+                }
+        );
+
         this.webPageRepository = new WebPageRepository();
         this.dnsResolver = new DNSResolver();
     }
@@ -29,7 +52,7 @@ public class BrowserPR2Impl implements Browser {
     }
 
     @Override
-    public void addBookmark(String userId, String title, String url, String path) throws UserProfileNotFoundException {
+    public void addBookmark(String userId, String title, String url, String path) throws UserProfileNotFoundException, FolderNotFoundException {
         UserProfile userAccount = userAccountRepository.getUserOrThrow(userId);
         userAccount.addBookmark(title, url, path);
     }
@@ -40,71 +63,103 @@ public class BrowserPR2Impl implements Browser {
         userAccount.setConfigurationOption(coId, property, value);
     }
 
+    //Instal·lar una extensió a un compte d'usuari
     @Override
-    public void addExtension(String extensionId, String userId, String name, String packagePath, String version)   throws UserProfileNotFoundException, ExtensionNotFoundException {
+    public void installExtension(String userId, String extensionId)   throws UserProfileNotFoundException, ExtensionNotFoundException, ExtensionAlreadyInstalledException {
         UserProfile userAccount = userAccountRepository.getUserOrThrow(userId);
-        Extension extension = extensionRepository.addOrUpdateExtension(extensionId,name, packagePath, version);
+        Extension extension = extensionRepository.getExtensionOrThrow(extensionId);
 
-        if (!userAccount.hasExtension(extensionId)) {
-            userAccount.addExtension(extension);
+        if (userAccount.hasExtension(extensionId)) {
+            throw new ExtensionAlreadyInstalledException();
         }
+
+        userAccount.addExtension(extension);
     }
 
+    //Registra una valoració de l'extensió
     @Override
-    public void addCommentToExtension(String extensionId, String userId, String comment) throws ExtensionNotFoundException, UserProfileNotFoundException {
+    public void rateExtension(String userId, String extensionId, Browser.Score score, String comment, LocalDateTime date) throws ExtensionNotFoundException, UserProfileNotFoundException, DuplicateRatingException {
        Extension extension = extensionRepository.getExtensionOrThrow(extensionId);
        UserProfile userAccount = userAccountRepository.getUserOrThrow(userId);
-       extension.addComment(comment, userAccount);
+
+       if(!userAccount.hasExtension(extensionId)){
+           throw new ExtensionNotFoundException();
+       }
+
+       extension.addRating(score, comment, date, userAccount);
     }
 
 
     @Override
-    public void visitWeb(String userId, String url, LocalDateTime dateTime) throws UserProfileNotFoundException, DNSResolverException {
+    public void visitWeb(String userId, String tabId, String url, LocalDateTime dateTime) throws UserProfileNotFoundException, WebPageNotFoundException, TabNotFoundException {
+        //Usuari existeix
         UserProfile user = userAccountRepository.getUserOrThrow(userId);
 
-        DNSEntry dnsEntry = dnsResolver.getDNSEntry(url);
-        if (dnsEntry == null) {
-            throw new DNSResolverException();
-        }
+        //Pestanya existeix
+        Tab tab = user.getTab(tabId);
 
+        if(tab == null){
+            throw new TabNotFoundException();
+        }
+        //Pàgina existeix
         WebPage webPage = webPageRepository.getWebPage(url);
         if (webPage == null) {
-            webPage = user.addVisitToHistory(url, dateTime);
-            this.webPageRepository.add(webPage);
-        }
-        else {
-            webPage = user.addVisitToHistory(url, dateTime, webPage);
+            throw new WebPageNotFoundException();
         }
 
-        user.getNavigationHistory().visit(webPage);
+        //Registrem la visita a l'historial
+        user.addVisitToHistory(url, dateTime, webPage);
 
-        if (this.mostVisitedWeb == null || webPage.getVisits() > mostVisitedWeb.getVisits()) {
-            this.mostVisitedWeb = webPage;
-        }
+        // Registrem la visita a l'historial de navegació de la pestanya.
+        tab.getNavigationHistory().visit(webPage);
+
+        // Actualitzem les 10 pàgines més visitades.
+        top10MostVisitedWebs.update(webPage);
     }
 
+    //Navegació cap endarrere
     @Override
-    public WebPage backWeb(String userId) throws UserProfileNotFoundException {
+    public WebPage backWeb(String userId, String tabId) throws UserProfileNotFoundException, TabNotFoundException {
+        //Usuari existeix
         UserProfile userAccount = userAccountRepository.getUserOrThrow(userId);
-        WebPage webPage =  userAccount.getNavigationHistory().back();
 
-        return webPage;
+        //Pestanya existeix
+        Tab tab = userAccount.getTab(tabId);
+
+        if(tab == null){
+            throw new TabNotFoundException();
+        }
+
+        return tab.getNavigationHistory().back();
     }
 
+    //Navegació cap endavant
     @Override
-    public WebPage forwardWeb(String userID) throws UserProfileNotFoundException {
+    public WebPage forwardWeb(String userID, String tabId) throws UserProfileNotFoundException, TabNotFoundException {
+        //Usuari existeix
         UserProfile userAccount = userAccountRepository.getUserOrThrow(userID);
-        WebPage webPage =  userAccount.getNavigationHistory().forward();
 
-        return webPage;
+        //Pestanya existeix
+        Tab tab = userAccount.getTab(tabId);
+
+        if(tab == null){
+            throw new TabNotFoundException();
+        }
+
+
+        return tab.getNavigationHistory().forward();
     }
 
+    //Retorna les 10 pàgines més visitades
     @Override
-    public WebPage getMostVisitedWeb()  throws NoWebPagesFoundException{
-        if (mostVisitedWeb == null) {
+    public Iterator<WebPage> getTop10MostVisitedWebs()
+            throws NoWebPagesFoundException {
+
+        if (top10MostVisitedWebs.isEmpty()) {
             throw new NoWebPagesFoundException();
         }
-        return mostVisitedWeb;
+
+        return top10MostVisitedWebs.values();
     }
 
     @Override
